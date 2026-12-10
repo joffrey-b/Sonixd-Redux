@@ -17,11 +17,14 @@ else
   # first boot — /health responds before this finishes, so /Startup/* can 503 with
   # its own "Server still starting" page for a while even though the healthcheck
   # already passed. Retry until migrations actually complete instead of failing fast.
+  # It can also reset the connection outright instead of answering 503 (curl exit
+  # 56, seen with 12.4.0); `|| true` keeps that from tripping `set -e` and killing
+  # the script mid-retry. curl still writes "000" as the status in that case.
   echo "Waiting for Jellyfin startup wizard to become available..."
   ELAPSED=0
   CONFIG_HTTP=0
   until [ "$CONFIG_HTTP" = "200" ]; do
-    CONFIG_HTTP=$(curl -s -o /dev/null -w "%{http_code}" "$BASE/Startup/Configuration")
+    CONFIG_HTTP=$(curl -s -o /dev/null -w "%{http_code}" "$BASE/Startup/Configuration" || true)
     if [ "$CONFIG_HTTP" = "200" ]; then
       break
     fi
@@ -90,6 +93,7 @@ EXPECTED_ALBUMS=3
 echo "Waiting for Jellyfin library scan..."
 ELAPSED=0
 SCAN_OK=0
+RESCANNED=0
 until [ "$ELAPSED" -ge 90 ]; do
   COUNT=$(curl -sf \
     -H "Authorization: MediaBrowser Token=\"$TOKEN\"" \
@@ -99,6 +103,24 @@ until [ "$ELAPSED" -ge 90 ]; do
     echo "Jellyfin scan complete: $COUNT albums found."
     SCAN_OK=1
     break
+  fi
+  # Jellyfin 12.4.0 can finish the refreshLibrary=true scan above in ~1s having
+  # indexed nothing (observed on a fresh container: "Scan Media Library Completed
+  # after 0 minute(s) and 1 seconds", 0 items; a manual /Library/Refresh minutes
+  # later found all 3 albums in ~24s). Re-trigger ONCE, and only while the scan
+  # task reports Idle with nothing found at all — so this never starts a second
+  # scan on top of a running one (the ArtistsPostScanTask cancellation above).
+  if [ "$RESCANNED" -eq 0 ] && [ "$COUNT" -eq 0 ] && [ "$ELAPSED" -ge 15 ]; then
+    SCAN_STATE=$(curl -sf \
+      -H "Authorization: MediaBrowser Token=\"$TOKEN\"" \
+      "$BASE/ScheduledTasks?isHidden=false" \
+      | python3 -c "import sys,json; print(next((t['State'] for t in json.load(sys.stdin) if t.get('Key') == 'RefreshLibrary'), ''))" 2>/dev/null || echo "")
+    if [ "$SCAN_STATE" = "Idle" ]; then
+      echo "Library scan finished with 0 albums; re-triggering it once."
+      curl -s -o /dev/null -X POST "$BASE/Library/Refresh" \
+        -H "Authorization: MediaBrowser Token=\"$TOKEN\""
+      RESCANNED=1
+    fi
   fi
   sleep 5
   ELAPSED=$((ELAPSED + 5))

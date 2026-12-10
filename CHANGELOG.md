@@ -4,6 +4,22 @@ All notable changes to Sonixd Redux are documented here.
 
 ---
 
+## [1.2.2]
+
+This is a maintenance release: no new features, just keeping the app's
+underlying components current and secure.
+
+### Maintenance
+
+- **Electron** (the framework the app is built on) **44.2.0 → 44.12.2**: picks up the security fixes from every Electron 44 update since the last release, including ones for the Chromium engine underneath and a block on a compromised security certificate.
+- **React** (the UI library) **19.2.8 → 19.3.1**
+- **react-router-dom** (in-app navigation) **7.18.3 → 7.18.7**
+- **react-window** (fast scrolling for long lists) **2.3.1 → 2.5.5**
+- **Other internal libraries brought up to date** within their current versions, including Redux Toolkit, React Query, axios, Chart.js, i18next and rsuite, along with the build tools. This clears every known security advisory in the code that ships with the app.
+- **Removed unused internal components**: the app no longer installs `electron-updater`, `image-downloader`, `nodejs-fs-utils` or `uuid`, none of which it actually used, plus a leftover type-definitions package. No change in behavior, just less unused code to keep secure.
+
+---
+
 ## [1.2.1]
 
 This release fixes a Jellyfin login problem, on top of routine maintenance to

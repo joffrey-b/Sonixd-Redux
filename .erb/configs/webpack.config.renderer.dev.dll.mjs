@@ -27,8 +27,8 @@ export default merge(baseConfig, {
 
   // Deliberately NOT 'web' (unlike the renderer configs — see webpack.config.renderer.prod.mjs).
   // This DLL's entry blindly pre-bundles every package in package.json's `dependencies`
-  // (~40, including main-process-only ones like electron-updater/electron-store/fs-extra
-  // that reference raw `fs`/`node:util`/etc. and have no browser equivalent). Under
+  // (~35, including main-process-only ones like electron-store/node-mpv that
+  // reference raw `fs`/`net`/`node:util`/etc. and have no browser equivalent). Under
   // 'web', webpack must resolve every Node-core-module reference at build time and
   // fails outright on these. Under 'electron-renderer', such requires are simply left
   // as runtime calls — safe, because the renderer's actual code never imports those
